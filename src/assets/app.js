@@ -32,6 +32,7 @@ function setupTheme() {
   const systemToggle = qs('[data-theme-system]')
   const themeStatus = qs('[data-theme-status]')
   const media = window.matchMedia?.('(prefers-color-scheme: dark)')
+  const manifestLink = qs('link[rel="manifest"]')
   let mode = ['system', 'light', 'dark'].includes(root.dataset.themeMode) ? root.dataset.themeMode : 'system'
 
   const apply = (nextMode, { persist = true } = {}) => {
@@ -40,6 +41,10 @@ function setupTheme() {
     root.dataset.themeMode = mode
     root.dataset.theme = theme
     root.classList.toggle('theme-fandomdesktop-dark', theme === 'dark')
+    if (manifestLink) {
+      const nextManifest = theme === 'dark' ? manifestLink.dataset.darkManifest : manifestLink.dataset.lightManifest
+      if (nextManifest) manifestLink.href = nextManifest
+    }
     if (systemToggle) systemToggle.checked = mode === 'system'
     if (themeStatus) {
       themeStatus.textContent =

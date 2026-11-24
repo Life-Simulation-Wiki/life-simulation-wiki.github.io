@@ -269,8 +269,8 @@ export function renderDocument({
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#0f766e" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0b1220" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <title>${escapeHtml(fullTitle)}</title>
   <meta name="description" content="${escapeHtml(metaDescription)}">
   ${canonical ? `<link rel="canonical" href="${escapeHtml(canonical)}">` : ''}
@@ -281,7 +281,7 @@ export function renderDocument({
   <meta property="og:title" content="${escapeHtml(fullTitle)}">
   <meta property="og:description" content="${escapeHtml(metaDescription)}">
   <meta property="og:image" content="${escapeHtml(logo)}">
-  <link rel="manifest" href="${config.base}/manifest.webmanifest">
+  <link rel="manifest" href="${config.base}/manifest.webmanifest" data-light-manifest="${config.base}/manifest-light.webmanifest" data-dark-manifest="${config.base}/manifest-dark.webmanifest">
   <link rel="icon" href="${site.favicon || `${config.base}/assets/favicon.svg`}">
   <link rel="apple-touch-icon" href="${config.base}/assets/icons/icon-192.png?v=2">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -292,7 +292,7 @@ export function renderDocument({
   <link rel="preload" as="script" href="${config.base}/assets/app.js?v=${encodeURIComponent(build.id)}">
   ${backgroundStyle}
   ${headExtra}
-  <script>(function(){try{var mode=localStorage.getItem('wiki-theme-mode');if(mode!=='system'&&mode!=='light'&&mode!=='dark'){mode='system';}var dark=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;var theme=mode==='system'?(dark?'dark':'light'):mode;document.documentElement.dataset.themeMode=mode;document.documentElement.dataset.theme=theme;document.documentElement.classList.toggle('theme-fandomdesktop-dark',theme==='dark');}catch(e){}})();</script>
+  <script>(function(){try{var mode=localStorage.getItem('wiki-theme-mode');if(mode!=='system'&&mode!=='light'&&mode!=='dark'){mode='system';}var dark=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;var theme=mode==='system'?(dark?'dark':'light'):mode;document.documentElement.dataset.themeMode=mode;document.documentElement.dataset.theme=theme;document.documentElement.classList.toggle('theme-fandomdesktop-dark',theme==='dark');var manifest=document.querySelector('link[rel="manifest"]');if(manifest){manifest.href=theme==='dark'?manifest.dataset.darkManifest:manifest.dataset.lightManifest;}}catch(e){}})();</script>
 </head>
 <body class="${escapeHtml(bodyClass)}">
   <a class="skip-link" href="#main">跳到正文</a>

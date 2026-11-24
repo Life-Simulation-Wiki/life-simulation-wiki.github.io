@@ -990,8 +990,8 @@ export async function generateSite({ config, data, buildStartedAt, logger = cons
     scope: `${config.base}/`,
     display: 'standalone',
     display_override: ['window-controls-overlay', 'standalone', 'browser'],
-    background_color: '#0f766e',
-    theme_color: '#0f766e',
+    background_color: '#ffffff',
+    theme_color: '#ffffff',
     orientation: 'any',
     categories: ['reference', 'games', 'entertainment'],
     prefer_related_applications: false,
@@ -1040,6 +1040,14 @@ export async function generateSite({ config, data, buildStartedAt, logger = cons
     ],
   }
   await writeFile(join(config.outDir, 'manifest.webmanifest'), `${JSON.stringify(manifest, null, 2)}\n`)
+  await writeFile(
+    join(config.outDir, 'manifest-light.webmanifest'),
+    `${JSON.stringify({ ...manifest, theme_color: '#ffffff', background_color: '#ffffff' }, null, 2)}\n`,
+  )
+  await writeFile(
+    join(config.outDir, 'manifest-dark.webmanifest'),
+    `${JSON.stringify({ ...manifest, theme_color: '#000000', background_color: '#000000' }, null, 2)}\n`,
+  )
   await writeFile(join(config.outDir, '.nojekyll'), '')
 
   const stats = {

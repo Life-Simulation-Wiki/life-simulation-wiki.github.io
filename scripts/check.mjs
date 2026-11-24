@@ -131,6 +131,13 @@ async function main() {
   if (!(manifest.shortcuts ?? []).every((shortcut) => (shortcut.icons ?? []).some((icon) => icon.sizes === '96x96'))) {
     problems.push('PWA 快捷方式缺少 96x96 图标')
   }
+  for (const [file, color] of [
+    ['manifest-light.webmanifest', '#ffffff'],
+    ['manifest-dark.webmanifest', '#000000'],
+  ]) {
+    const variant = JSON.parse(await readFile(join(root, file), 'utf8').catch(() => '{}'))
+    if (variant.theme_color !== color || variant.background_color !== color) problems.push(`${file} 主题色不正确`)
+  }
 
   const missingIndexes = ['pages', 'templates', 'media', 'categories', 'maps', 'discussions', 'recent', 'statistics', 'about', 'search']
   for (const path of missingIndexes) {
