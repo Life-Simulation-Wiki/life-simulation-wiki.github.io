@@ -989,20 +989,54 @@ export async function generateSite({ config, data, buildStartedAt, logger = cons
     start_url: `${config.base}/`,
     scope: `${config.base}/`,
     display: 'standalone',
-    display_override: ['window-controls-overlay', 'standalone'],
+    display_override: ['window-controls-overlay', 'standalone', 'browser'],
     background_color: '#0f766e',
     theme_color: '#0f766e',
     orientation: 'any',
     categories: ['reference', 'games', 'entertainment'],
     prefer_related_applications: false,
+    launch_handler: {
+      client_mode: 'navigate-existing',
+    },
     icons: [
+      { src: `${config.base}/assets/icons/icon-96.png?v=2`, sizes: '96x96', type: 'image/png', purpose: 'any' },
       { src: `${config.base}/assets/icons/icon-192.png?v=2`, sizes: '192x192', type: 'image/png', purpose: 'any' },
       { src: `${config.base}/assets/icons/icon-512.png?v=2`, sizes: '512x512', type: 'image/png', purpose: 'any' },
       { src: `${config.base}/assets/icons/icon-maskable-512.png?v=2`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
+    screenshots: [
+      {
+        src: `${config.base}/assets/screenshots/wide.png`,
+        sizes: '1440x1000',
+        type: 'image/png',
+        form_factor: 'wide',
+        platform: 'wide',
+        label: '来福Simulation Wiki 桌面端首页',
+      },
+      {
+        src: `${config.base}/assets/screenshots/narrow.png`,
+        sizes: '480x900',
+        type: 'image/png',
+        form_factor: 'narrow',
+        platform: 'narrow',
+        label: '来福Simulation Wiki 移动端首页',
+      },
+    ],
     shortcuts: [
-      { name: '全部页面', short_name: '页面', url: `${config.base}/pages/`, icons: [{ src: `${config.base}/assets/icons/icon-192.png?v=2`, sizes: '192x192' }] },
-      { name: '站内搜索', short_name: '搜索', url: `${config.base}/search/`, icons: [{ src: `${config.base}/assets/icons/icon-192.png?v=2`, sizes: '192x192' }] },
+      {
+        name: '全部页面',
+        short_name: '页面',
+        description: '浏览镜像收录的全部页面',
+        url: `${config.base}/pages/`,
+        icons: [{ src: `${config.base}/assets/icons/icon-96.png?v=2`, sizes: '96x96' }],
+      },
+      {
+        name: '站内搜索',
+        short_name: '搜索',
+        description: '搜索条目、模板和文件',
+        url: `${config.base}/search/`,
+        icons: [{ src: `${config.base}/assets/icons/icon-96.png?v=2`, sizes: '96x96' }],
+      },
     ],
   }
   await writeFile(join(config.outDir, 'manifest.webmanifest'), `${JSON.stringify(manifest, null, 2)}\n`)

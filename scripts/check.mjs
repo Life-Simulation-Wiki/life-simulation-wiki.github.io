@@ -104,7 +104,33 @@ async function main() {
   const previews = JSON.parse(await readFile(join(root, 'data', 'previews.json'), 'utf8').catch(() => '{"entries":[]}'))
   if (!Array.isArray(previews.entries) || previews.entries.length === 0) problems.push('链接预览索引为空')
   const manifest = JSON.parse(await readFile(join(root, 'manifest.webmanifest'), 'utf8').catch(() => '{}'))
-  if (!manifest.start_url || !Array.isArray(manifest.icons) || manifest.icons.length < 2) problems.push('PWA manifest 不完整')
+  const manifestFields = ['id', 'name', 'short_name', 'description', 'start_url', 'scope', 'display', 'theme_color', 'background_color', 'lang', 'dir', 'orientation']
+  for (const field of manifestFields) {
+    if (!manifest[field]) problems.push(`PWA manifest 缺少 ${field}`)
+  }
+  if (String(manifest.short_name ?? '').length < 3) problems.push('PWA short_name 少于 3 个字符')
+  if (!manifest.launch_handler?.client_mode) problems.push('PWA manifest 缺少 launch_handler')
+  const manifestIcons = Array.isArray(manifest.icons) ? manifest.icons : []
+  if (!manifestIcons.some((icon) => icon.sizes === '512x512' && String(icon.purpose ?? '').includes('any'))) {
+    problems.push('PWA manifest 缺少 512x512 any 图标')
+  }
+  if (!manifestIcons.some((icon) => String(icon.purpose ?? '').includes('maskable'))) {
+    problems.push('PWA manifest 缺少 maskable 图标')
+  }
+  const manifestScreenshots = Array.isArray(manifest.screenshots) ? manifest.screenshots : []
+  if (!manifestScreenshots.some((shot) => shot.form_factor === 'wide')) problems.push('PWA manifest 缺少 wide 截图')
+  if (!manifestScreenshots.some((shot) => shot.form_factor === 'narrow')) problems.push('PWA manifest 缺少 narrow 截图')
+  const manifestBase = String(manifest.scope ?? '').replace(/\/$/, '')
+  const manifestFile = (src) => {
+    const path = decodeURIComponent(new URL(src, 'https://manifest.invalid').pathname)
+    return join(root, (manifestBase && path.startsWith(manifestBase) ? path.slice(manifestBase.length) : path).replace(/^\/+/, ''))
+  }
+  for (const asset of [...manifestIcons, ...manifestScreenshots, ...(manifest.shortcuts ?? []).flatMap((shortcut) => shortcut.icons ?? [])]) {
+    if (asset.src && !(await exists(manifestFile(asset.src)))) problems.push(`PWA 资源不存在 ${asset.src}`)
+  }
+  if (!(manifest.shortcuts ?? []).every((shortcut) => (shortcut.icons ?? []).some((icon) => icon.sizes === '96x96'))) {
+    problems.push('PWA 快捷方式缺少 96x96 图标')
+  }
 
   const missingIndexes = ['pages', 'templates', 'media', 'categories', 'maps', 'discussions', 'recent', 'statistics', 'about', 'search']
   for (const path of missingIndexes) {
