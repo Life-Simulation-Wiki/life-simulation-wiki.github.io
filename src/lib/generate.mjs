@@ -995,6 +995,7 @@ export async function generateSite({ config, data, buildStartedAt, logger = cons
     orientation: 'any',
     categories: ['reference', 'games', 'entertainment'],
     prefer_related_applications: false,
+    related_applications: [],
     launch_handler: {
       client_mode: 'navigate-existing',
     },
@@ -1028,14 +1029,14 @@ export async function generateSite({ config, data, buildStartedAt, logger = cons
         short_name: '页面',
         description: '浏览镜像收录的全部页面',
         url: `${config.base}/pages/`,
-        icons: [{ src: `${config.base}/assets/icons/icon-96.png?v=2`, sizes: '96x96' }],
+        icons: [{ src: `${config.base}/assets/icons/icon-96.png?v=2`, sizes: '96x96', type: 'image/png' }],
       },
       {
         name: '站内搜索',
         short_name: '搜索',
         description: '搜索条目、模板和文件',
         url: `${config.base}/search/`,
-        icons: [{ src: `${config.base}/assets/icons/icon-96.png?v=2`, sizes: '96x96' }],
+        icons: [{ src: `${config.base}/assets/icons/icon-96.png?v=2`, sizes: '96x96', type: 'image/png' }],
       },
     ],
   }

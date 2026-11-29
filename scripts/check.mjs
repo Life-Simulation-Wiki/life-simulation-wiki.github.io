@@ -110,6 +110,12 @@ async function main() {
   }
   if (String(manifest.short_name ?? '').length < 3) problems.push('PWA short_name 少于 3 个字符')
   if (!manifest.launch_handler?.client_mode) problems.push('PWA manifest 缺少 launch_handler')
+  const manifestIdentity = `${base}/`
+  for (const field of ['id', 'start_url', 'scope']) {
+    if (manifest[field] !== manifestIdentity) {
+      problems.push(`PWA manifest ${field} 应为 ${manifestIdentity}，实际为 ${manifest[field] ?? '缺失'}`)
+    }
+  }
   const manifestIcons = Array.isArray(manifest.icons) ? manifest.icons : []
   if (!manifestIcons.some((icon) => icon.sizes === '512x512' && String(icon.purpose ?? '').includes('any'))) {
     problems.push('PWA manifest 缺少 512x512 any 图标')
