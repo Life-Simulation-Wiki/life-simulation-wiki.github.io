@@ -1461,6 +1461,9 @@ ${failureDetails}
     headExtra: '<meta name="robots" content="noindex">',
   })
 
+  const legacyRedirectScript = !config.base
+    ? `<script>(function(){var prefix='/Life-Simulation-Wiki/';if(location.pathname.indexOf(prefix)===0){location.replace('/'+location.pathname.slice(prefix.length)+location.search+location.hash);}})();</script>`
+    : ''
   const notFoundContent = `<p class="index-intro">你访问的页面不在镜像站中。它可能尚未被收录、已被删除，或者链接有误。</p>
 <form class="search-page__form" role="search" data-search-page>
   <label class="sr-only" for="search-page-input">搜索关键词</label>
@@ -1468,7 +1471,8 @@ ${failureDetails}
   <button class="button" type="submit">搜索</button>
 </form>
 <div id="search-page-results" class="search-page__results"><p class="search-results__hint">输入关键词搜索全部页面。</p></div>
-<p><a href="${config.base}/">返回首页</a> · <a href="${config.base}/pages/">浏览全部页面</a> · <a href="${site.sourceUrl}" target="_blank" rel="noopener noreferrer">前往原站</a></p>`
+<p><a href="${config.base}/">返回首页</a> · <a href="${config.base}/pages/">浏览全部页面</a> · <a href="${site.sourceUrl}" target="_blank" rel="noopener noreferrer">前往原站</a></p>
+${legacyRedirectScript}`
   const notFoundHtml = renderDocument({
     config,
     site,
@@ -1485,6 +1489,12 @@ ${failureDetails}
     headExtra: '<meta name="robots" content="noindex">',
   })
   await writeFile(join(config.outDir, '404.html'), notFoundHtml)
+  if (!config.base) {
+    const legacyRedirect = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=/"><script>location.replace('/'+location.search+location.hash);</script><p><a href="/">前往根路径首页</a></p></html>`
+    const legacyDirectory = join(config.outDir, 'Life-Simulation-Wiki')
+    await mkdir(legacyDirectory, { recursive: true })
+    await writeFile(join(legacyDirectory, 'index.html'), legacyRedirect)
+  }
 
   // ---------------------------------------------------------------------
   // Search index, page list, site metadata, sitemap, robots

@@ -177,6 +177,8 @@ npm run build
 
 当前线上地址：<https://life-simulation-wiki.github.io/>
 
+旧的 `/Life-Simulation-Wiki/` 路径会自动重定向到站点根路径，已安装的 PWA 重新打开后也会迁移到新地址。
+
 ## 目录结构
 
 ```text
