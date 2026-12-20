@@ -83,14 +83,6 @@ export function renderSidebar({ base, active, build, site, counts, toc, sidebarE
     <h2>导航</h2>
     <nav class="sidebar-nav" aria-label="站点导航">${nav}</nav>
   </section>
-  <section class="sidebar-block sidebar-theme">
-    <h2>外观</h2>
-    <label class="theme-switch" for="theme-system">
-      <span class="theme-switch__text"><strong>跟随系统</strong><small>深色 / 浅色自动切换</small></span>
-      <span class="switch"><input id="theme-system" type="checkbox" role="switch" data-theme-system checked><span class="switch__track" aria-hidden="true"></span></span>
-    </label>
-    <p class="theme-status" data-theme-status>跟随系统</p>
-  </section>
   ${toc ?? ''}
   ${sidebarExtra}
   <section class="sidebar-block sidebar-meta">
@@ -98,6 +90,14 @@ export function renderSidebar({ base, active, build, site, counts, toc, sidebarE
     <p>共收录 <strong>${formatNumber(counts.pages)}</strong> 个页面、<strong>${formatNumber(counts.media)}</strong> 个媒体文件。</p>
     <p>内容更新时间：<time datetime="${build.finishedAt}">${formatDateTime(build.finishedAt)}</time></p>
     <p><a href="${site.sourceUrl}" target="_blank" rel="noopener noreferrer">访问原站 ${icon('external', 'icon icon--small')}</a></p>
+  </section>
+  <section class="sidebar-block sidebar-theme">
+    <h2>外观</h2>
+    <label class="theme-switch" for="theme-system">
+      <span class="theme-switch__text"><strong>跟随系统</strong><small>深色 / 浅色自动切换</small></span>
+      <span class="switch"><input id="theme-system" type="checkbox" role="switch" data-theme-system checked><span class="switch__track" aria-hidden="true"></span></span>
+    </label>
+    <p class="theme-status" data-theme-status>跟随系统</p>
   </section>
   <section class="sidebar-block sidebar-pwa" data-pwa-card>
     <h2>安装为应用</h2>
