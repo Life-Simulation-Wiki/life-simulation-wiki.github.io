@@ -374,6 +374,9 @@ export async function generateSite({ config, data, buildStartedAt, logger = cons
     if (record.html) {
       for (const url of collectAssets(record.html)) assetSet.add(url)
     }
+    for (const html of [record.historyVisual?.fromHtml, record.historyVisual?.toHtml]) {
+      if (html) for (const url of collectAssets(html)) assetSet.add(url)
+    }
     for (const comment of walkComments(record.comments)) {
       for (const url of collectAssets(commentText(comment))) assetSet.add(url)
       const avatar = commentAvatar(comment)
@@ -781,8 +784,25 @@ export async function generateSite({ config, data, buildStartedAt, logger = cons
       })
       .join('')
     const sourceHistory = `${record.sourceUrl}?action=history`
-    return `<p class="index-intro">共 ${formatNumber(revisions.length)} 个历史版本。勾选两个版本后点击“对比所选版本”；也可以查看任意版本的维基文本源代码。</p>
+    let visual = null
+    if (record.historyVisual?.fromHtml && record.historyVisual?.toHtml) {
+      const from = rewriter.rewrite(record.historyVisual.fromHtml)
+      const to = rewriter.rewrite(record.historyVisual.toHtml)
+      remoteMediaCount += from.remoteFallbacks + to.remoteFallbacks
+      visual = {
+        fromrev: record.historyVisual.fromrev,
+        torev: record.historyVisual.torev,
+        fromHtml: from.html,
+        toHtml: to.html,
+        base: 'mirror',
+      }
+    }
+    return `<p class="index-intro">共 ${formatNumber(revisions.length)} 个历史版本。勾选两个版本后对比；可在“可视化对比”和“源代码对比”之间切换，也可以查看任意版本的维基文本源代码。</p>
 <div class="history-toolbar">
+  <div class="history-mode" role="tablist" aria-label="对比模式">
+    <button class="history-mode__button" type="button" role="tab" aria-selected="false" data-history-mode="visual">可视化对比</button>
+    <button class="history-mode__button is-active" type="button" role="tab" aria-selected="true" data-history-mode="source">源代码对比</button>
+  </div>
   <span class="history-selection" data-history-status>已选 0/2 个版本</span>
   <button class="button" type="button" data-history-compare disabled>对比所选版本</button>
   <a class="history-back" href="${pageUrl(record, config.base)}">返回条目</a>
@@ -791,6 +811,9 @@ export async function generateSite({ config, data, buildStartedAt, logger = cons
   <ol class="history-list" data-history-list>${rows}</ol>
   <div class="history-view">
     <div class="history-view__head" data-history-head>正在加载差异…</div>
+    <div class="history-visual-panel" data-history-visual hidden>
+      <div class="history-visual" data-history-visual-body></div>
+    </div>
     <div class="diff-panel" data-history-diff><p class="comments-empty">正在加载差异…</p></div>
     <details class="history-source-box">
       <summary>所选版本源代码</summary>
@@ -798,7 +821,7 @@ export async function generateSite({ config, data, buildStartedAt, logger = cons
     </details>
   </div>
 </div>
-<script type="application/json" id="history-data">${safeJson({ title: record.title, revisions: data })}</script>
+<script type="application/json" id="history-data">${safeJson({ title: record.title, revisions: data, visual, apiUrl: `${SITE.sourceOrigin}/zh/api.php`, sourceOrigin: SITE.sourceOrigin })}</script>
 <p class="history-source-link"><a href="${escapeHtml(sourceHistory)}" target="_blank" rel="noopener noreferrer">在原站查看完整历史</a></p>`
   }
 

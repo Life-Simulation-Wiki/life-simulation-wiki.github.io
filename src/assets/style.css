@@ -2522,6 +2522,36 @@ html[data-theme="dark"] .freeze-ice {
   cursor: not-allowed;
 }
 
+.history-mode {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-2);
+}
+
+.history-mode__button {
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.history-mode__button:hover {
+  color: var(--text);
+}
+
+.history-mode__button.is-active {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 650;
+  box-shadow: var(--shadow-soft);
+}
+
 .history-back {
   margin-left: auto;
   color: var(--muted);
@@ -2630,6 +2660,146 @@ html[data-theme="dark"] .freeze-ice {
   color: var(--text-soft);
   font-size: 13px;
   font-weight: 600;
+}
+
+.history-visual-panel {
+  min-height: 160px;
+  max-height: 72vh;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.history-visual-panel[hidden],
+.diff-panel[hidden] {
+  display: none;
+}
+
+.history-visual {
+  min-height: 160px;
+  padding: 10px;
+}
+
+.history-visual .comments-empty {
+  margin: 8px;
+}
+
+.history-visual-compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.history-visual-side {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.history-visual-side__head {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.history-visual-frame {
+  display: block;
+  width: 100%;
+  min-height: 240px;
+  border: 0;
+  background: var(--surface);
+  pointer-events: none;
+}
+
+@media (max-width: 1000px) {
+  .history-visual-compare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.history-visual-content .diff {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.history-visual-content .diff td {
+  padding: 3px 7px;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.history-visual-content .diff-marker {
+  width: 18px;
+  color: var(--muted);
+  text-align: center;
+  font-family: var(--font-mono);
+}
+
+.history-visual-content .diff-addedline {
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+}
+
+.history-visual-content .diff-deletedline {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+.history-visual-content .diff-context {
+  color: var(--text-soft);
+}
+
+.history-visual-content .diffchange {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.history-visual-content .diffchange-inline {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.history-visual-content .diff-lineno {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.history-visual-content .diff-empty {
+  color: var(--muted);
+}
+
+.history-visual-content .diff-addedline ins {
+  background: color-mix(in srgb, var(--success) 35%, transparent);
+  text-decoration: none;
+}
+
+.history-visual-content .diff-deletedline del {
+  background: color-mix(in srgb, var(--danger) 28%, transparent);
+}
+
+.history-visual-content .diff-title,
+.history-visual-content .diff-otitle,
+.history-visual-content .diff-ntitle {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.history-visual-content a {
+  color: var(--link);
+}
+
+.history-visual-content img {
+  max-width: 100%;
+  height: auto;
 }
 
 .diff-panel {

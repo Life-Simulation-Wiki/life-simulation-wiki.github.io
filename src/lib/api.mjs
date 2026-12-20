@@ -195,6 +195,21 @@ export class WikiApi {
     return data.parse
   }
 
+  async parseRevision(revid) {
+    const data = await this.request(
+      {
+        action: 'parse',
+        oldid: String(revid),
+        prop: 'text',
+        disableeditsection: '1',
+        disablelimitreport: '1',
+        disabletoc: '1',
+      },
+      { attempts: 2, timeout: 30_000 },
+    )
+    return data.parse?.text ?? ''
+  }
+
   async allImages() {
     const images = []
     let continuation = {}

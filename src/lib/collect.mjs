@@ -102,6 +102,25 @@ export async function collectWiki(config, { logger = createLogger('collect') } =
     for (const page of pageEntries) page.history = []
   }
 
+  logger.info('预渲染历史可视化差异…')
+  const visualTargets = pageEntries.filter((page) => page.ns === 0 && page.history.length >= 2)
+  let visualCount = 0
+  await mapConcurrent(visualTargets, 4, async (page) => {
+    const [newer, older] = page.history
+    try {
+      const fromHtml = await api.parseRevision(older.revid)
+      let toHtml = page.revid === newer.revid ? page.html : ''
+      if (!toHtml) toHtml = await api.parseRevision(newer.revid)
+      if (fromHtml && toHtml) {
+        page.historyVisual = { fromrev: older.revid, torev: newer.revid, fromHtml, toHtml }
+        visualCount += 1
+      }
+    } catch (error) {
+      logger.warn(`  ${page.title} 可视化差异生成失败：${error.message}`)
+    }
+  })
+  logger.info(`  已生成 ${visualCount}/${visualTargets.length} 个历史可视化差异`)
+
   let redirectCount = 0
   for (const page of pageEntries) {
     const redirect = parseRedirect(page.wikitext)

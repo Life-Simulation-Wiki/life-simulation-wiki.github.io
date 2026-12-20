@@ -1094,15 +1094,33 @@ function setupHistory() {
   const byId = new Map(revisions.map((revision) => [String(revision.revid), revision]))
   const list = qs('[data-history-list]')
   const diffPanel = qs('[data-history-diff]')
+  const visualPanel = qs('[data-history-visual]')
+  const visualBody = qs('[data-history-visual-body]')
   const diffHead = qs('[data-history-head]')
   const status = qs('[data-history-status]')
   const compareButton = qs('[data-history-compare]')
+  const modeButtons = qsa('[data-history-mode]')
   const sourceCode = qs('[data-history-source-code]')
   const sourceBox = sourceCode?.closest('details')
   if (!list || !diffPanel || !diffHead || !status || !compareButton) return
 
   const checkboxes = qsa('input[type="checkbox"]', list)
   const selected = new Set()
+  const visualCache = new Map()
+  const sourceBase = payload.sourceOrigin || 'https://lifesimulation.fandom.com'
+  const apiUrl = payload.apiUrl || `${sourceBase}/zh/api.php`
+  const sourceRoot = `${sourceBase.replace(/\/+$/, '')}/`
+  const mirrorRoot = new URL(`${base}/`, window.location.href).href
+  let viewMode = 'source'
+  let visualRequest = 0
+
+  if (payload.visual?.fromHtml && payload.visual?.toHtml) {
+    visualCache.set(`${String(payload.visual.fromrev)}-${String(payload.visual.torev)}`, {
+      fromHtml: payload.visual.fromHtml,
+      toHtml: payload.visual.toHtml,
+      baseRoot: payload.visual.base === 'mirror' ? mirrorRoot : sourceRoot,
+    })
+  }
 
   const dateText = (value) => {
     const date = value instanceof Date ? value : new Date(value)
@@ -1175,28 +1193,165 @@ function setupHistory() {
     return ops
   }
 
-  const renderDiff = () => {
-    if (selected.size !== 2) return
-    const chosen = [...selected]
+  const chosenRevisions = () => {
+    if (selected.size !== 2) return []
+    return [...selected]
       .map((revid) => byId.get(revid))
       .filter(Boolean)
       .sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)))
-    if (chosen.length !== 2) return
-    const [oldRevision, newRevision] = chosen
+  }
+
+  const visualKey = (oldRevision, newRevision) => `${String(oldRevision.revid)}-${String(newRevision.revid)}`
+
+  const setHead = (oldRevision, newRevision) => {
     diffHead.textContent = `r${oldRevision.revid}（${dateText(oldRevision.timestamp)}） → r${newRevision.revid}（${dateText(newRevision.timestamp)}）`
+  }
+
+  const setMode = (mode) => {
+    viewMode = mode === 'visual' ? 'visual' : 'source'
+    visualRequest += 1
+    for (const button of modeButtons) {
+      const active = button.dataset.historyMode === viewMode
+      button.classList.toggle('is-active', active)
+      button.setAttribute('aria-selected', String(active))
+    }
+    if (visualPanel) visualPanel.hidden = viewMode !== 'visual'
+    diffPanel.hidden = viewMode !== 'source'
+    renderSelected()
+  }
+
+  const renderSourceDiff = (oldRevision, newRevision) => {
     const ops = diffLines(oldRevision.content, newRevision.content)
     if (!ops.length) {
       diffPanel.innerHTML = '<p class="comments-empty">两个版本内容相同。</p>'
+    } else {
+      const rows = ops
+        .map((op) => {
+          const marker = op.type === 'add' ? '+' : op.type === 'del' ? '−' : ''
+          return `<tr class="diff-${op.type}"><td class="diff-line-no">${op.oldNo ?? ''}</td><td class="diff-line-no">${op.newNo ?? ''}</td><td class="diff-marker">${marker}</td><td>${escapeHtml(op.line)}</td></tr>`
+        })
+        .join('')
+      diffPanel.innerHTML = `<table class="diff-table"><thead><tr><th class="diff-line-no">旧</th><th class="diff-line-no">新</th><th class="diff-marker"></th><th></th></tr></thead><tbody>${rows}</tbody></table>`
+    }
+    if (sourceCode) sourceCode.textContent = newRevision.content || '（空内容）'
+  }
+
+  const visualFrame = (revision, html, label, baseRoot) => {
+    const side = document.createElement('section')
+    side.className = 'history-visual-side'
+    const heading = document.createElement('div')
+    heading.className = 'history-visual-side__head'
+    heading.textContent = `${label} · r${revision.revid} · ${dateText(revision.timestamp)}`
+    const frame = document.createElement('iframe')
+    frame.className = 'history-visual-frame'
+    frame.title = `${label} r${revision.revid}`
+    frame.tabIndex = -1
+    frame.loading = 'lazy'
+    frame.setAttribute('sandbox', 'allow-same-origin')
+    frame.setAttribute('aria-label', `${label} r${revision.revid}`)
+    const theme = root.dataset.theme === 'dark' ? 'dark' : 'light'
+    const styleHref = new URL(absolute('assets/style.css'), window.location.href).href
+    const commonHref = new URL(absolute('assets/wiki-common.css'), window.location.href).href
+    const baseHref = `${baseRoot.replace(/\/+$/, '')}/`
+    frame.srcdoc = `<!doctype html><html lang="zh-CN" data-theme="${theme}" class="${theme === 'dark' ? 'theme-fandomdesktop-dark' : ''}"><head><meta charset="utf-8"><base href="${baseHref}"><link rel="stylesheet" href="${styleHref}"><link rel="stylesheet" href="${commonHref}"><style>html,body{margin:0;padding:0;background:var(--surface)}body{padding:12px}.wiki-content{max-width:none;padding:0;margin:0}.wiki-content img{max-width:100%;height:auto}.wiki-content .portable-infobox{max-width:100%}</style></head><body><article class="wiki-content">${html}</article></body></html>`
+    frame.addEventListener('load', () => {
+      try {
+        const height = Math.max(240, frame.contentDocument.documentElement.scrollHeight)
+        frame.style.height = `${Math.min(height, 12000)}px`
+      } catch {
+        /* keep the default frame height if the sandbox blocks access */
+      }
+    })
+    side.append(heading, frame)
+    return side
+  }
+
+  const displayVisualPair = (oldRevision, newRevision, htmlPair, baseRoot) => {
+    if (!visualBody) return
+    const compare = document.createElement('div')
+    compare.className = 'history-visual-compare'
+    compare.append(
+      visualFrame(oldRevision, htmlPair.fromHtml, '旧版本', baseRoot),
+      visualFrame(newRevision, htmlPair.toHtml, '新版本', baseRoot),
+    )
+    visualBody.replaceChildren(compare)
+  }
+
+  const fetchRevisionHtml = async (revid) => {
+    const url = new URL(apiUrl, window.location.href)
+    url.searchParams.set('action', 'parse')
+    url.searchParams.set('oldid', String(revid))
+    url.searchParams.set('prop', 'text')
+    url.searchParams.set('disableeditsection', '1')
+    url.searchParams.set('disablelimitreport', '1')
+    url.searchParams.set('disabletoc', '1')
+    url.searchParams.set('format', 'json')
+    url.searchParams.set('formatversion', '2')
+    url.searchParams.set('origin', '*')
+    const response = await fetch(url, { headers: { accept: 'application/json' } })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    const data = await response.json()
+    const html = data.parse?.text ?? ''
+    if (!html) throw new Error('没有渲染内容')
+    return html
+  }
+
+  const renderVisualDiff = async (oldRevision, newRevision) => {
+    if (!visualPanel || !visualBody) {
+      setMode('source')
       return
     }
-    const rows = ops
-      .map((op) => {
-        const marker = op.type === 'add' ? '+' : op.type === 'del' ? '−' : ''
-        return `<tr class="diff-${op.type}"><td class="diff-line-no">${op.oldNo ?? ''}</td><td class="diff-line-no">${op.newNo ?? ''}</td><td class="diff-marker">${marker}</td><td>${escapeHtml(op.line)}</td></tr>`
-      })
-      .join('')
-    diffPanel.innerHTML = `<table class="diff-table"><thead><tr><th class="diff-line-no">旧</th><th class="diff-line-no">新</th><th class="diff-marker"></th><th></th></tr></thead><tbody>${rows}</tbody></table>`
-    if (sourceCode) sourceCode.textContent = newRevision.content || '（空内容）'
+    const token = ++visualRequest
+    const key = visualKey(oldRevision, newRevision)
+    const cached = visualCache.get(key)
+    if (cached?.fromHtml && cached?.toHtml) {
+      displayVisualPair(oldRevision, newRevision, cached, cached.baseRoot || sourceRoot)
+      return
+    }
+    visualBody.innerHTML = '<p class="comments-empty">正在从源站加载两个历史版本的渲染内容…</p>'
+    try {
+      const [fromHtml, toHtml] = await Promise.all([
+        fetchRevisionHtml(oldRevision.revid),
+        fetchRevisionHtml(newRevision.revid),
+      ])
+      visualCache.set(key, { fromHtml, toHtml, baseRoot: sourceRoot })
+      if (token !== visualRequest) return
+      displayVisualPair(oldRevision, newRevision, { fromHtml, toHtml }, sourceRoot)
+    } catch {
+      if (token !== visualRequest) return
+      visualBody.innerHTML =
+        '<p class="comments-empty">无法加载可视化版本；可视化对比需要联网访问源站。源代码对比仍可离线使用。</p><button type="button" class="button" data-history-switch-source>切换到源代码对比</button>'
+    }
+  }
+
+  const renderSelected = () => {
+    const chosen = chosenRevisions()
+    if (chosen.length !== 2) {
+      diffHead.textContent = '请选择两个版本'
+      if (viewMode === 'visual' && visualBody) {
+        visualBody.innerHTML = '<p class="comments-empty">请勾选两个版本进行对比。</p>'
+      } else {
+        diffPanel.innerHTML = '<p class="comments-empty">请勾选两个版本进行对比。</p>'
+      }
+      return
+    }
+    const [oldRevision, newRevision] = chosen
+    setHead(oldRevision, newRevision)
+    if (viewMode === 'visual') renderVisualDiff(oldRevision, newRevision)
+    else renderSourceDiff(oldRevision, newRevision)
+  }
+
+  if (visualBody) {
+    visualBody.addEventListener('click', (event) => {
+      if (event.target.closest('[data-history-switch-source]')) setMode('source')
+    })
+  }
+
+  for (const button of modeButtons) {
+    button.addEventListener('click', () => {
+      const mode = button.dataset.historyMode === 'visual' ? 'visual' : 'source'
+      if (mode !== viewMode) setMode(mode)
+    })
   }
 
   for (const checkbox of checkboxes) {
@@ -1217,19 +1372,14 @@ function setupHistory() {
         selected.delete(checkbox.value)
       }
       updateSelection()
-      if (selected.size === 2) {
-        renderDiff()
-      } else {
-        diffHead.textContent = '请选择两个版本'
-        diffPanel.innerHTML = '<p class="comments-empty">请勾选两个版本进行对比。</p>'
-      }
+      renderSelected()
     })
   }
-  updateSelection()
-  if (selected.size === 2) renderDiff()
-  else diffPanel.innerHTML = '<p class="comments-empty">请勾选两个版本进行对比。</p>'
 
-  compareButton.addEventListener('click', renderDiff)
+  updateSelection()
+  const initialMode = selected.size === 2 && (Boolean(payload.visual?.fromHtml) || navigator.onLine !== false) ? 'visual' : 'source'
+  setMode(initialMode)
+  compareButton.addEventListener('click', renderSelected)
   for (const button of qsa('[data-history-source]', list)) {
     button.addEventListener('click', () => {
       const revision = byId.get(String(button.dataset.historySource))
@@ -1238,6 +1388,9 @@ function setupHistory() {
       if (sourceBox) sourceBox.open = true
     })
   }
+  window.addEventListener('wiki:theme', () => {
+    if (viewMode === 'visual') renderSelected()
+  })
 }
 
 const scheduleIdle = (callback) => {
