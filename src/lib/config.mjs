@@ -10,7 +10,7 @@ export const SITE = {
   sourceOrigin: 'https://lifesimulation.fandom.com',
   license: 'CC BY-SA 3.0',
   licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/deed.zh-hans',
-  repository: 'https://github.com/whwdzg/Life-Simulation-Wiki',
+  repository: 'https://github.com/Life-Simulation-Wiki/life-simulation-wiki.github.io',
 }
 
 /** Namespaces mirrored by the static site. */
@@ -62,9 +62,9 @@ export function loadConfig(env = process.env) {
     skipMedia: env.SKIP_MEDIA === '1',
     userAgent:
       env.WIKI_USER_AGENT ||
-      'LifeSimulationWikiMirror/1.0 (+https://github.com/whwdzg/Life-Simulation-Wiki; static mirror)',
+      'LifeSimulationWikiMirror/1.0 (+https://github.com/Life-Simulation-Wiki/life-simulation-wiki.github.io; static mirror)',
     runUrl: env.GITHUB_RUN_URL || '',
-    repository: env.GITHUB_REPOSITORY || 'whwdzg/Life-Simulation-Wiki',
+    repository: env.GITHUB_REPOSITORY || 'Life-Simulation-Wiki/life-simulation-wiki.github.io',
     revision: env.GITHUB_SHA || '',
     now: env.MIRROR_NOW ? new Date(env.MIRROR_NOW) : new Date(),
   }

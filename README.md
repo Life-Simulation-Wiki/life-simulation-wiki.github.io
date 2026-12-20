@@ -3,21 +3,21 @@
 [来福Simulation Wiki](https://lifesimulation.fandom.com/zh/wiki/%E6%9D%A5%E7%A6%8FSimulation_Wiki) 的非官方静态镜像。GitHub Actions 每小时调用 MediaWiki API，抓取页面、模板、图片、音频和视频，生成可离线浏览、可搜索的静态站点并部署到 GitHub Pages。
 
 <p align="center">
-  <a href="https://life-simulation-wiki.github.io/Life-Simulation-Wiki/"><strong>在线访问 →</strong></a>
+  <a href="https://life-simulation-wiki.github.io/"><strong>在线访问 →</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/whwdzg/Life-Simulation-Wiki/actions/workflows/deploy-pages.yml">构建状态</a>
+  <a href="https://github.com/Life-Simulation-Wiki/life-simulation-wiki.github.io/actions/workflows/deploy-pages.yml">构建状态</a>
   &nbsp;·&nbsp;
   <a href="https://lifesimulation.fandom.com/zh/wiki/%E6%9D%A5%E7%A6%8FSimulation_Wiki">访问原站</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/whwdzg/Life-Simulation-Wiki/actions/workflows/deploy-pages.yml">
-    <img src="https://github.com/whwdzg/Life-Simulation-Wiki/actions/workflows/deploy-pages.yml/badge.svg" alt="Build status">
+  <a href="https://github.com/Life-Simulation-Wiki/life-simulation-wiki.github.io/actions/workflows/deploy-pages.yml">
+    <img src="https://github.com/Life-Simulation-Wiki/life-simulation-wiki.github.io/actions/workflows/deploy-pages.yml/badge.svg" alt="Build status">
   </a>
 </p>
 
 <p align="center">
-  <a href="https://life-simulation-wiki.github.io/Life-Simulation-Wiki/">
+  <a href="https://life-simulation-wiki.github.io/">
     <img src="docs/screenshots/home.png" alt="来福Simulation Wiki 镜像站首页">
   </a>
 </p>
@@ -172,10 +172,10 @@ npm run build
 
 1. 推送到 `main` 分支，或手动运行 **Actions → Build and deploy wiki mirror → Run workflow**。
 2. 首次使用时，在仓库 **Settings → Pages → Build and deployment** 中将 **Source** 设为 **GitHub Actions**。
-3. 工作流会读取 `actions/configure-pages` 的 `base_path` 和 `origin`，自动适配项目子路径（如 `https://<user>.github.io/Life-Simulation-Wiki/`）和自定义域名。
+3. 工作流会读取 `actions/configure-pages` 的 `base_path` 和 `origin`，自动适配站点根路径（`https://life-simulation-wiki.github.io/`）和自定义域名。
 4. 定时任务为 `17 * * * *`（UTC）。GitHub 的 schedule 是最佳努力调度，可能延迟数十分钟甚至更久，这是平台行为；首页显示的是实际抓取完成时间。需要立即更新时，可手动运行 **Actions → Build and deploy wiki mirror → Run workflow**。
 
-当前线上地址：<https://life-simulation-wiki.github.io/Life-Simulation-Wiki/>
+当前线上地址：<https://life-simulation-wiki.github.io/>
 
 ## 目录结构
 
