@@ -3322,8 +3322,28 @@ html[data-theme="dark"] .freeze-ice {
   color: var(--muted);
 }
 
+.media-card--player .media-card__thumb {
+  background: #000;
+}
+
+.media-card__video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+.media-card__audio {
+  width: 100%;
+  padding: 8px;
+}
+
 .media-card__body {
+  display: block;
   padding: 9px 11px 11px;
+  color: inherit;
+  text-decoration: none;
 }
 
 .media-card__name {

@@ -195,7 +195,9 @@ function optimizeLeadImage(html) {
   if (end < 0) return { html, preload: '' }
   const tag = html.slice(start, end + 1)
   const src = tag.match(/\bsrc="([^"]+)"/i)?.[1] ?? ''
-  if (!src.includes('/media/')) return { html, preload: '' }
+  if (!src.includes('/media/') || /\.(mp4|mp3|webm|ogg|ogv|wav)(?:[?#]|$)/i.test(src)) {
+    return { html, preload: '' }
+  }
   const width = Number(tag.match(/\bwidth="(\d+)"/i)?.[1] ?? 0)
   let updated = tag
   if (/\bloading="/i.test(updated)) updated = updated.replace(/\bloading="[^"]*"/i, 'loading="eager"')
@@ -478,6 +480,7 @@ export async function generateSite({ config, data, buildStartedAt, logger = cons
   })
 
   function localImage(image, width) {
+    if (!String(image?.mime ?? '').startsWith('image/')) return null
     const thumb = thumbUrlFor(image, width)
     return (thumb && media.urlFor(thumb)) || media.urlFor(image.url) || null
   }
@@ -522,12 +525,12 @@ export async function generateSite({ config, data, buildStartedAt, logger = cons
       const kind = mediaKind(image.mime)
       const mediaSource = original || image.url
       let visual
-      if (preview) {
-        visual = `<a class="image-link" href="${escapeHtml(preview)}" data-lightbox data-caption="${escapeHtml(name)}"><img src="${escapeHtml(preview)}" alt="${escapeHtml(name)}" loading="lazy" decoding="async"></a>`
-      } else if (kind === 'video') {
+      if (kind === 'video') {
         visual = `<video class="file-player" controls preload="metadata" playsinline src="${escapeHtml(mediaSource)}"></video>`
       } else if (kind === 'audio') {
         visual = `<audio class="file-player file-player--audio" controls preload="metadata" src="${escapeHtml(mediaSource)}"></audio>`
+      } else if (preview) {
+        visual = `<a class="image-link" href="${escapeHtml(preview)}" data-lightbox data-caption="${escapeHtml(name)}"><img src="${escapeHtml(preview)}" alt="${escapeHtml(name)}" loading="lazy" decoding="async"></a>`
       } else {
         visual = '<p class="notice">媒体文件未能同步，请使用下方下载链接。</p>'
       }
@@ -1240,12 +1243,26 @@ ${mediaRecords
   .map(({ image, record, thumb }) => {
     const href = record ? pageUrl(record, config.base) : sourceTitleUrl(`File:${image.name}`)
     const kind = mediaKind(image.mime)
-    const visual = thumb
-      ? `<img src="${escapeHtml(thumb)}" alt="" loading="lazy" decoding="async">`
-      : MEDIA_ICON[kind]
+    const localMedia = media.urlFor(image.url)
+    const visual =
+      kind === 'video' && localMedia
+        ? `<video class="media-card__video" controls preload="metadata" playsinline src="${escapeHtml(localMedia)}"></video>`
+        : kind === 'audio' && localMedia
+          ? `<audio class="media-card__audio" controls preload="metadata" src="${escapeHtml(localMedia)}"></audio>`
+          : thumb
+            ? `<img src="${escapeHtml(thumb)}" alt="" loading="lazy" decoding="async">`
+            : MEDIA_ICON[kind]
+    const bodyInner = `<span class="media-card__name">${escapeHtml(image.name)}</span><span class="media-card__meta">${escapeHtml(mediaTypeLabel(image.mime))}${image.width ? ` · ${formatNumber(image.width)}×${formatNumber(image.height)}` : ''} · ${formatBytes(image.size)}</span>`
+    const body = `<span class="media-card__body">${bodyInner}</span>`
+    if (kind === 'video' || kind === 'audio') {
+      return `<div class="media-card media-card--player" data-filter-item data-title="${escapeHtml(image.name)}">
+  <span class="media-card__thumb">${visual}</span>
+  <a class="media-card__body" href="${escapeHtml(href)}">${bodyInner}</a>
+</div>`
+    }
     return `<a class="media-card" href="${escapeHtml(href)}" data-filter-item data-title="${escapeHtml(image.name)}">
   <span class="media-card__thumb">${visual}</span>
-  <span class="media-card__body"><span class="media-card__name">${escapeHtml(image.name)}</span><span class="media-card__meta">${escapeHtml(mediaTypeLabel(image.mime))}${image.width ? ` · ${formatNumber(image.width)}×${formatNumber(image.height)}` : ''} · ${formatBytes(image.size)}</span></span>
+  ${body}
 </a>`
   })
   .join('')}
