@@ -101,6 +101,10 @@ async function main() {
 
   const search = JSON.parse(await readFile(join(root, 'data', 'search.json'), 'utf8').catch(() => '{"entries":[]}'))
   if (!Array.isArray(search.entries) || search.entries.length === 0) problems.push('搜索索引为空')
+  const searchLite = JSON.parse(await readFile(join(root, 'data', 'search-lite.json'), 'utf8').catch(() => '{"entries":[]}'))
+  if (!Array.isArray(searchLite.entries) || searchLite.entries.length !== search.entries.length) {
+    problems.push('轻量搜索索引缺失或与完整索引数量不一致')
+  }
   const previews = JSON.parse(await readFile(join(root, 'data', 'previews.json'), 'utf8').catch(() => '{"entries":[]}'))
   if (!Array.isArray(previews.entries) || previews.entries.length === 0) problems.push('链接预览索引为空')
   const manifest = JSON.parse(await readFile(join(root, 'manifest.webmanifest'), 'utf8').catch(() => '{}'))

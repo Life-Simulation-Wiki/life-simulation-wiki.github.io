@@ -143,6 +143,7 @@ function setupNavigation() {
    -------------------------------------------------------------------------- */
 
 let searchPromise = null
+let searchLitePromise = null
 
 function loadSearchIndex() {
   if (!searchPromise) {
@@ -157,6 +158,21 @@ function loadSearchIndex() {
       })
   }
   return searchPromise
+}
+
+function loadSearchLite() {
+  if (!searchLitePromise) {
+    searchLitePromise = fetch(absolute('data/search-lite.json'), { credentials: 'same-origin' })
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
+        return response.json()
+      })
+      .catch((error) => {
+        searchLitePromise = null
+        throw error
+      })
+  }
+  return searchLitePromise
 }
 
 const normalize = (value) => String(value ?? '').toLocaleLowerCase('zh-CN').normalize('NFC')
@@ -210,7 +226,9 @@ function setupSearchDialog() {
   const results = qs('[data-search-results]')
   if (!dialog || !input || !results) return
   let entries = null
+  let liteEntries = null
   let activeIndex = -1
+  let runToken = 0
 
   const setActive = (index) => {
     const items = qsa('[data-search-result]', results)
@@ -222,15 +240,37 @@ function setupSearchDialog() {
 
   const run = async () => {
     const query = input.value
-    results.innerHTML = '<p class="search-results__hint">正在加载搜索索引…</p>'
-    try {
-      entries = entries ?? (await loadSearchIndex()).entries
+    const token = ++runToken
+    if (entries) {
       const matches = searchEntries(entries, query)
       renderSearchResults(results, matches, query)
       activeIndex = matches.length ? 0 : -1
-    } catch {
-      results.innerHTML = '<p class="search-results__empty">搜索索引加载失败，请稍后重试。</p>'
+      return
     }
+    if (!liteEntries) results.innerHTML = '<p class="search-results__hint">正在加载搜索索引…</p>'
+    let rendered = false
+    try {
+      liteEntries = liteEntries ?? (await loadSearchLite()).entries
+      if (token !== runToken) return
+      let matches = searchEntries(liteEntries, query)
+      renderSearchResults(results, matches, query)
+      activeIndex = matches.length ? 0 : -1
+      rendered = true
+    } catch {
+      /* fall through to the full index */
+    }
+    if (!entries) {
+      try {
+        entries = (await loadSearchIndex()).entries
+      } catch {
+        if (!rendered) results.innerHTML = '<p class="search-results__empty">搜索索引加载失败，请稍后重试。</p>'
+        return
+      }
+    }
+    if (token !== runToken || input.value !== query) return
+    const matches = searchEntries(entries, query)
+    renderSearchResults(results, matches, query)
+    activeIndex = matches.length ? 0 : -1
   }
 
   const open = () => {
@@ -266,7 +306,7 @@ function setupSearchDialog() {
       const active = qs('[data-search-result].is-active', results) ?? qs('[data-search-result]', results)
       if (active) {
         event.preventDefault()
-        window.location.href = active.getAttribute('href')
+        active.click()
       }
     }
   })
@@ -274,7 +314,7 @@ function setupSearchDialog() {
   qs('[data-search-form]', dialog)?.addEventListener('submit', (event) => {
     event.preventDefault()
     const active = qs('[data-search-result].is-active', results) ?? qs('[data-search-result]', results)
-    if (active) window.location.href = active.getAttribute('href')
+    if (active) active.click()
   })
 
   dialog.addEventListener('click', (event) => {
@@ -289,6 +329,19 @@ function setupSearchDialog() {
       open()
     }
   })
+
+  let preloadTimer = null
+  const preload = () => {
+    window.clearTimeout(preloadTimer)
+    loadSearchLite().catch(() => {})
+  }
+  for (const trigger of qsa('[data-search-open]')) {
+    trigger.addEventListener('pointerenter', preload, { once: true })
+    trigger.addEventListener('focus', preload, { once: true })
+  }
+  preloadTimer = window.setTimeout(() => {
+    if (document.visibilityState === 'visible') loadSearchLite().catch(() => {})
+  }, 1500)
 }
 
 /* --------------------------------------------------------------------------
@@ -328,33 +381,73 @@ async function setupSearchPage() {
   if (!form || !results) return
   const input = qs('input[type="search"]', form)
   let entries = null
+  let liteEntries = null
+  let renderToken = 0
+
+  const renderFullResults = (query) => {
+    if (!query.trim()) {
+      results.innerHTML = '<p class="search-results__hint">输入关键词搜索全部页面。</p>'
+      return
+    }
+    const matches = searchEntries(entries, query)
+    if (!matches.length) {
+      results.innerHTML = `<p class="search-results__empty">未找到与“${escapeHtml(query)}”匹配的页面。</p>`
+      return
+    }
+    results.innerHTML =
+      `<p class="index-count">找到 ${matches.length} 个结果</p>` +
+      matches
+        .map(
+          (entry) => `<a class="search-result" href="${escapeHtml(entry.url)}">
+            <strong>${escapeHtml(entry.title)}<span class="search-result__badge">${escapeHtml(entry.ns)}</span></strong>
+            <span>${escapeHtml(entry.summary || '')}</span>
+          </a>`,
+        )
+        .join('')
+  }
 
   const render = async (query) => {
-    results.innerHTML = '<p class="search-results__hint">正在加载搜索索引…</p>'
+    const token = ++renderToken
+    if (entries) {
+      renderFullResults(query)
+      return
+    }
+    if (!liteEntries) results.innerHTML = '<p class="search-results__hint">正在加载搜索索引…</p>'
+    let rendered = false
     try {
-      entries = entries ?? (await loadSearchIndex()).entries
-      const matches = searchEntries(entries, query)
+      liteEntries = liteEntries ?? (await loadSearchLite()).entries
+      if (token !== renderToken) return
+      const matches = searchEntries(liteEntries, query)
       if (!query.trim()) {
         results.innerHTML = '<p class="search-results__hint">输入关键词搜索全部页面。</p>'
-        return
-      }
-      if (!matches.length) {
+      } else if (!matches.length) {
         results.innerHTML = `<p class="search-results__empty">未找到与“${escapeHtml(query)}”匹配的页面。</p>`
+      } else {
+        results.innerHTML =
+          `<p class="index-count">找到 ${matches.length} 个结果</p>` +
+          matches
+            .map(
+              (entry) => `<a class="search-result" href="${escapeHtml(entry.url)}">
+                <strong>${escapeHtml(entry.title)}<span class="search-result__badge">${escapeHtml(entry.ns)}</span></strong>
+                <span>${escapeHtml(entry.summary || '')}</span>
+              </a>`,
+            )
+            .join('')
+      }
+      rendered = true
+    } catch {
+      /* fall through to the full index */
+    }
+    if (!entries) {
+      try {
+        entries = (await loadSearchIndex()).entries
+      } catch {
+        if (!rendered) results.innerHTML = '<p class="search-results__empty">搜索索引加载失败，请稍后重试。</p>'
         return
       }
-      results.innerHTML =
-        `<p class="index-count">找到 ${matches.length} 个结果</p>` +
-        matches
-          .map(
-            (entry) => `<a class="search-result" href="${escapeHtml(entry.url)}">
-              <strong>${escapeHtml(entry.title)}<span class="search-result__badge">${escapeHtml(entry.ns)}</span></strong>
-              <span>${escapeHtml(entry.summary || '')}</span>
-            </a>`,
-          )
-          .join('')
-    } catch {
-      results.innerHTML = '<p class="search-results__empty">搜索索引加载失败，请稍后重试。</p>'
     }
+    if (token !== renderToken || input.value !== query) return
+    renderFullResults(query)
   }
 
   const params = new URLSearchParams(window.location.search)
@@ -464,10 +557,19 @@ function setupTables() {
   }
 }
 
+let stickyTableCleanup = null
+
 function setupStickyTableHeaders() {
+  if (stickyTableCleanup) {
+    stickyTableCleanup()
+    stickyTableCleanup = null
+  }
   const tables = qsa('.wiki-content .table-scroll > table')
   if (!tables.length) return
   const siteHeader = qs('.site-header')
+  const controller = new AbortController()
+  const observers = []
+  const overlays = []
 
   for (const table of tables) {
     const wrapper = table.parentElement
@@ -497,6 +599,7 @@ function setupStickyTableHeaders() {
     clone.appendChild(head)
     overlay.appendChild(clone)
     document.body.appendChild(overlay)
+    overlays.push(overlay)
 
     const cells = [...head.rows[0].cells]
     const sourceCells = [...headerRow.cells]
@@ -547,20 +650,26 @@ function setupStickyTableHeaders() {
 
     measure()
     position()
-    window.addEventListener('scroll', update, { passive: true })
+    window.addEventListener('scroll', update, { passive: true, signal: controller.signal })
     window.addEventListener('resize', () => {
       measure()
       update()
-    })
-    wrapper.addEventListener('scroll', update, { passive: true })
+    }, { signal: controller.signal })
+    wrapper.addEventListener('scroll', update, { passive: true, signal: controller.signal })
     if ('ResizeObserver' in window) {
       const observer = new ResizeObserver(() => {
         measure()
         update()
       })
+      observers.push(observer)
       observer.observe(table)
       observer.observe(wrapper)
     }
+  }
+  stickyTableCleanup = () => {
+    controller.abort()
+    observers.forEach((observer) => observer.disconnect())
+    overlays.forEach((overlay) => overlay.remove())
   }
 }
 
@@ -604,7 +713,11 @@ function setupLightbox() {
    Table of contents scrollspy
    -------------------------------------------------------------------------- */
 
+let tocObserver = null
+
 function setupTocSpy() {
+  tocObserver?.disconnect()
+  tocObserver = null
   const links = qsa('.page-toc a[href^="#"]')
   if (!links.length) return
   const map = new Map()
@@ -628,6 +741,7 @@ function setupTocSpy() {
     },
     { rootMargin: '-90px 0px -70% 0px', threshold: [0, 1] },
   )
+  tocObserver = observer
   headings.forEach((heading) => observer.observe(heading))
 }
 
@@ -648,6 +762,8 @@ function setupBackToTop() {
    Misc
    -------------------------------------------------------------------------- */
 
+let miscGlobalBound = false
+
 function setupMisc() {
   // Open external links in a new tab even when the source HTML forgot target.
   for (const link of qsa('.wiki-content a[href^="http"]')) {
@@ -658,10 +774,13 @@ function setupMisc() {
   }
 
   // Preserve tabber anchor clicks.
-  document.addEventListener('click', (event) => {
-    const link = event.target.closest('a[data-tab-link]')
-    if (link) event.preventDefault()
-  })
+  if (!miscGlobalBound) {
+    miscGlobalBound = true
+    document.addEventListener('click', (event) => {
+      const link = event.target.closest('a[data-tab-link]')
+      if (link) event.preventDefault()
+    })
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -921,7 +1040,13 @@ function setupDiscussions() {
    Internal link previews
    -------------------------------------------------------------------------- */
 
+let linkPreviewCleanup = null
+
 function setupLinkPreviews() {
+  if (linkPreviewCleanup) {
+    linkPreviewCleanup()
+    linkPreviewCleanup = null
+  }
   if (!window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches) return
   const links = qsa('.wiki-content a[href]').filter((link) => {
     if (link.hasAttribute('data-lightbox') || link.hasAttribute('data-tab-link')) return false
@@ -939,6 +1064,7 @@ function setupLinkPreviews() {
   card.hidden = true
   card.setAttribute('role', 'tooltip')
   document.body.appendChild(card)
+  const controller = new AbortController()
 
   let previewPromise = null
   let previewIndex = null
@@ -1058,29 +1184,40 @@ function setupLinkPreviews() {
       window.clearTimeout(showTimer)
       window.clearTimeout(hideTimer)
       showTimer = window.setTimeout(() => show(link), 320)
-    })
-    link.addEventListener('mouseleave', scheduleHide)
-    link.addEventListener('focus', () => show(link))
-    link.addEventListener('blur', scheduleHide)
+    }, { signal: controller.signal })
+    link.addEventListener('mouseleave', scheduleHide, { signal: controller.signal })
+    link.addEventListener('focus', () => show(link), { signal: controller.signal })
+    link.addEventListener('blur', scheduleHide, { signal: controller.signal })
   }
 
   card.addEventListener('mouseenter', () => {
     window.clearTimeout(hideTimer)
     window.clearTimeout(showTimer)
-  })
-  card.addEventListener('mouseleave', scheduleHide)
-  window.addEventListener('scroll', hide, { passive: true, capture: true })
-  window.addEventListener('resize', hide)
+  }, { signal: controller.signal })
+  card.addEventListener('mouseleave', scheduleHide, { signal: controller.signal })
+  window.addEventListener('scroll', hide, { passive: true, capture: true, signal: controller.signal })
+  window.addEventListener('resize', hide, { signal: controller.signal })
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') hide()
-  })
+  }, { signal: controller.signal })
+  linkPreviewCleanup = () => {
+    hide()
+    controller.abort()
+    card.remove()
+  }
 }
 
 /* --------------------------------------------------------------------------
    Revision history and line diffs
    -------------------------------------------------------------------------- */
 
+let historyCleanup = null
+
 function setupHistory() {
+  if (historyCleanup) {
+    historyCleanup()
+    historyCleanup = null
+  }
   const dataElement = document.getElementById('history-data')
   if (!dataElement) return
   let payload
@@ -1107,6 +1244,7 @@ function setupHistory() {
   const checkboxes = qsa('input[type="checkbox"]', list)
   const selected = new Set()
   const visualCache = new Map()
+  const historyAbort = new AbortController()
   const sourceBase = payload.sourceOrigin || 'https://lifesimulation.fandom.com'
   const apiUrl = payload.apiUrl || `${sourceBase}/zh/api.php`
   const sourceRoot = `${sourceBase.replace(/\/+$/, '')}/`
@@ -1390,7 +1528,8 @@ function setupHistory() {
   }
   window.addEventListener('wiki:theme', () => {
     if (viewMode === 'visual') renderSelected()
-  })
+  }, { signal: historyAbort.signal })
+  historyCleanup = () => historyAbort.abort()
 }
 
 const scheduleIdle = (callback) => {
@@ -1398,26 +1537,193 @@ const scheduleIdle = (callback) => {
   else window.setTimeout(callback, 1)
 }
 
+let pageEpoch = 0
+
+const schedulePageSetup = (callback) => {
+  const epoch = pageEpoch
+  scheduleIdle(() => {
+    if (epoch === pageEpoch) callback()
+  })
+}
+
+const cleanupPageFeatures = () => {
+  if (stickyTableCleanup) {
+    stickyTableCleanup()
+    stickyTableCleanup = null
+  }
+  if (linkPreviewCleanup) {
+    linkPreviewCleanup()
+    linkPreviewCleanup = null
+  }
+  if (historyCleanup) {
+    historyCleanup()
+    historyCleanup = null
+  }
+  tocObserver?.disconnect()
+  tocObserver = null
+}
+
+const setupPageContent = () => {
+  setupSearchPage()
+  setupTabbers()
+  setupCollapsibles()
+  setupTables()
+  schedulePageSetup(setupStickyTableHeaders)
+  setupFilters()
+  setupTocSpy()
+  applyInlineSurfaces()
+  setupMisc()
+  schedulePageSetup(setupMaps)
+  schedulePageSetup(setupDiscussions)
+  schedulePageSetup(setupLinkPreviews)
+  schedulePageSetup(setupHistory)
+}
+
+const pageCache = new Map()
+const scrollPositions = new Map()
+let spaNavigation = 0
+let spaAbortController = null
+let spaStarted = false
+
+const updateHeadFrom = (doc) => {
+  document.title = doc.title
+  const selectors = [
+    'meta[name="description"]',
+    'meta[name="robots"]',
+    'link[rel="canonical"]',
+    'meta[property^="og:"]',
+    'link[rel="preload"][as="image"]',
+  ]
+  for (const selector of selectors) {
+    document.head.querySelectorAll(selector).forEach((element) => element.remove())
+    doc.head.querySelectorAll(selector).forEach((element) => {
+      document.head.appendChild(document.importNode(element, true))
+    })
+  }
+}
+
+const updateActiveNavigation = (doc) => {
+  for (const selector of ['.site-nav__link', '.sidebar-nav__link']) {
+    const activeHref = doc.querySelector(`${selector}.is-active`)?.getAttribute('href')
+    for (const link of qsa(selector)) {
+      const active = Boolean(activeHref) && link.getAttribute('href') === activeHref
+      link.classList.toggle('is-active', active)
+      if (active) link.setAttribute('aria-current', 'page')
+      else link.removeAttribute('aria-current')
+    }
+  }
+}
+
+const scrollPageTo = (top) => {
+  const previous = root.style.scrollBehavior
+  root.style.scrollBehavior = 'auto'
+  window.scrollTo(0, Math.max(0, top || 0))
+  root.style.scrollBehavior = previous
+}
+
+const navigateSPA = async (rawUrl, { push = true, restore = false } = {}) => {
+  const target = new URL(rawUrl, window.location.href)
+  if (target.origin !== window.location.origin) {
+    window.location.href = target.href
+    return
+  }
+  const token = ++spaNavigation
+  spaAbortController?.abort()
+  spaAbortController = new AbortController()
+  if (push) scrollPositions.set(window.location.href, window.scrollY)
+
+  let html = pageCache.get(target.href)
+  if (!html) {
+    try {
+      const response = await fetch(target.href, {
+        credentials: 'same-origin',
+        headers: { accept: 'text/html' },
+        signal: spaAbortController.signal,
+      })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      html = await response.text()
+      pageCache.set(target.href, html)
+      while (pageCache.size > 10) pageCache.delete(pageCache.keys().next().value)
+    } catch (error) {
+      if (error.name === 'AbortError' || token !== spaNavigation) return
+      window.location.href = target.href
+      return
+    }
+  }
+  if (token !== spaNavigation) return
+
+  const nextDocument = new DOMParser().parseFromString(html, 'text/html')
+  const nextMain = nextDocument.querySelector('main#main')
+  if (!nextMain || nextDocument.querySelector('meta[http-equiv="refresh"]')) {
+    window.location.href = target.href
+    return
+  }
+
+  const swap = () => {
+    cleanupPageFeatures()
+    pageEpoch += 1
+    if (push) window.history.pushState({ spa: true, url: target.href }, '', target.href)
+    for (const dialog of qsa('dialog[open]')) dialog.close()
+
+    const currentToc = qs('#wiki-sidebar .toc-block')
+    const nextToc = nextDocument.querySelector('#wiki-sidebar .toc-block')
+    if (nextToc) {
+      const importedToc = document.importNode(nextToc, true)
+      if (currentToc) currentToc.replaceWith(importedToc)
+      else qs('#wiki-sidebar .sidebar-meta')?.before(importedToc)
+    } else {
+      currentToc?.remove()
+    }
+
+    updateHeadFrom(nextDocument)
+    updateActiveNavigation(nextDocument)
+    document.getElementById('main')?.replaceWith(document.importNode(nextMain, true))
+    setupPageContent()
+
+    if (target.hash) {
+      window.requestAnimationFrame(() => {
+        const targetElement = document.getElementById(decodeURIComponent(target.hash.slice(1)))
+        if (targetElement) targetElement.scrollIntoView()
+        else scrollPageTo(0)
+      })
+    } else {
+      scrollPageTo(restore ? scrollPositions.get(target.href) || 0 : 0)
+    }
+  }
+
+  swap()
+}
+
+const setupSPA = () => {
+  if (spaStarted) return
+  spaStarted = true
+  document.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    const anchor = event.target.closest?.('a[href]')
+    if (!anchor || anchor.hasAttribute('download') || anchor.hasAttribute('data-lightbox') || anchor.hasAttribute('data-tab-link')) return
+    if (anchor.target && anchor.target !== '_self') return
+    const url = new URL(anchor.href, window.location.href)
+    if (url.origin !== window.location.origin || !/^https?:$/.test(url.protocol)) return
+    if (url.pathname === window.location.pathname && url.search === window.location.search) return
+    if (url.pathname.startsWith(`${base}/media/`) || url.pathname.startsWith(`${base}/assets/`) || url.pathname.startsWith(`${base}/data/`)) return
+    event.preventDefault()
+    navigateSPA(url.href)
+  })
+  window.addEventListener('popstate', () => {
+    navigateSPA(window.location.href, { push: false, restore: true })
+  })
+}
+
 const start = () => {
   setupTheme()
   setupInlineSurfaces()
   setupNavigation()
   setupSearchDialog()
-  setupSearchPage()
-  setupTabbers()
-  setupCollapsibles()
-  setupTables()
-  scheduleIdle(setupStickyTableHeaders)
-  setupFilters()
   setupLightbox()
-  setupTocSpy()
   setupBackToTop()
-  setupMisc()
-  scheduleIdle(setupMaps)
-  scheduleIdle(setupDiscussions)
-  scheduleIdle(setupLinkPreviews)
-  scheduleIdle(setupHistory)
   setupPWA()
+  setupPageContent()
+  setupSPA()
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start)

@@ -1530,6 +1530,13 @@ ${legacyRedirectScript}`
     safeJson({ generatedAt: build.finishedAt, entries: searchEntries }),
   )
   await writeFile(
+    join(config.outDir, 'data', 'search-lite.json'),
+    safeJson({
+      generatedAt: build.finishedAt,
+      entries: searchEntries.map(({ title, url, ns, summary, redirect }) => ({ title, url, ns, summary, redirect })),
+    }),
+  )
+  await writeFile(
     join(config.outDir, 'data', 'pages.json'),
     safeJson({ generatedAt: build.finishedAt, pages: pagesForRandom }),
   )
