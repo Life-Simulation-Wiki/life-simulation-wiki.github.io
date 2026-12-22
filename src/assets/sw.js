@@ -115,7 +115,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return
   if (url.pathname.endsWith('/sw.js')) return
 
-  if (request.mode === 'navigate') {
+  if (request.mode === 'navigate' || (request.headers.get('accept') || '').includes('text/html')) {
     event.respondWith(networkFirst(request))
     return
   }
