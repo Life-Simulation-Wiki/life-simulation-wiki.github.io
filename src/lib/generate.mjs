@@ -290,6 +290,20 @@ export async function generateSite({ config, data, buildStartedAt, logger = cons
   for (const image of images) {
     for (const name of imageLookupNames(image.name)) imageByName.set(name, image)
   }
+  function imageForSpecialFilePath(url) {
+    try {
+      const match = new URL(url).pathname.match(/\/wiki\/Special:FilePath\/(.+)$/i)
+      if (!match) return null
+      const name = decodeURIComponent(match[1]).replace(/\+/g, ' ')
+      for (const alias of imageLookupNames(name)) {
+        const image = imageByName.get(alias)
+        if (image) return image
+      }
+    } catch {
+      /* not a URL or malformed filename */
+    }
+    return null
+  }
   const fileRecordByName = new Map()
   for (const record of records.filter((item) => item.ns === 6)) {
     fileRecordByName.set(titleKey(record.title), record)
@@ -377,10 +391,20 @@ export async function generateSite({ config, data, buildStartedAt, logger = cons
       for (const url of collectAssets(record.html)) assetSet.add(url)
     }
     for (const revision of record.history ?? []) {
-      if (revision.renderedHtml) for (const url of collectAssets(revision.renderedHtml)) assetSet.add(url)
+      if (!revision.renderedHtml) continue
+      for (const url of collectAssets(revision.renderedHtml)) {
+        const image = imageForSpecialFilePath(url)
+        if (image) assetSet.add(image.url)
+        else assetSet.add(url)
+      }
     }
     for (const html of [record.historyVisual?.fromHtml, record.historyVisual?.toHtml]) {
-      if (html) for (const url of collectAssets(html)) assetSet.add(url)
+      if (!html) continue
+      for (const url of collectAssets(html)) {
+        const image = imageForSpecialFilePath(url)
+        if (image) assetSet.add(image.url)
+        else assetSet.add(url)
+      }
     }
     for (const comment of walkComments(record.comments)) {
       for (const url of collectAssets(commentText(comment))) assetSet.add(url)
@@ -477,7 +501,12 @@ export async function generateSite({ config, data, buildStartedAt, logger = cons
 
   const rewriter = createHtmlRewriter({
     resolveHref: resolver.resolve,
-    assetFor: (url) => media.urlFor(url),
+    assetFor: (url) => {
+      const local = media.urlFor(url)
+      if (local) return local
+      const image = imageForSpecialFilePath(url)
+      return image ? media.urlFor(image.url) : null
+    },
     base: config.base,
     logger,
   })
