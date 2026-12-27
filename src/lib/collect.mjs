@@ -4,6 +4,7 @@ import { canonicalTitle, normalizeTitle, titleKey } from './paths.mjs'
 import { createLogger, formatDuration, mapConcurrent } from './util.mjs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 
 const REDIRECT_RE =
   /^\s*#(?:redirect|重定向|重新導向)\s*:?\s*\[\[\s*([^\]|#]+?)\s*(?:#\s*([^\]|]+?))?\s*(?:\|[^\]]*)?\]\]/i
@@ -98,7 +99,8 @@ export async function collectWiki(config, { logger = createLogger('collect') } =
     for (const page of pageEntries) {
       page.history = historyByKey.get(page.key) ?? []
     }
-    logger.info(`  历史版本共 ${revisionCount} 个修订`)
+    const mirroredRevisionCount = pageEntries.reduce((sum, page) => sum + page.history.length, 0)
+    logger.info(`  镜像页面的历史版本共 ${mirroredRevisionCount} 个修订（源站命名空间共 ${revisionCount} 个）`)
   } catch (error) {
     logger.warn(`读取历史版本失败：${error.message}`)
     for (const page of pageEntries) page.history = []
@@ -113,8 +115,8 @@ export async function collectWiki(config, { logger = createLogger('collect') } =
   }
   let renderedCount = 0
   let cachedCount = 0
-  let renderedFailed = 0
-  await mapConcurrent(historyTasks, config.concurrency, async ({ page, revision }) => {
+  const failedHistory = []
+  await mapConcurrent(historyTasks, Math.min(config.concurrency, 4), async ({ page, revision }) => {
     const cachePath = join(historyHtmlDir, `${revision.revid}.html`)
     if (revision.revid === page.revid && page.html) {
       revision.renderedHtml = page.html
@@ -139,14 +141,31 @@ export async function collectWiki(config, { logger = createLogger('collect') } =
         await writeFile(cachePath, html)
         renderedCount += 1
       } else {
-        renderedFailed += 1
+        failedHistory.push({ page, revision })
       }
     } catch (error) {
-      renderedFailed += 1
-      if (renderedFailed <= 5) logger.warn(`  ${page.title} r${revision.revid} 渲染快照失败：${error.message}`)
+      failedHistory.push({ page, revision })
+      if (failedHistory.length <= 5) logger.warn(`  ${page.title} r${revision.revid} 渲染快照失败：${error.message}`)
     }
   })
-  logger.info(`  渲染快照：新获取 ${renderedCount}，缓存命中 ${cachedCount}，失败 ${renderedFailed} / 共 ${historyTasks.length}`)
+  let remainingFailed = 0
+  if (failedHistory.length) {
+    logger.info(`  重试 ${failedHistory.length} 个失败的渲染快照…`)
+    for (const { page, revision } of failedHistory) {
+      await delay(800)
+      try {
+        const html = await api.parseRevision(revision.revid)
+        if (!html) throw new Error('没有渲染内容')
+        revision.renderedHtml = html
+        await writeFile(join(historyHtmlDir, `${revision.revid}.html`), html)
+        renderedCount += 1
+      } catch (error) {
+        remainingFailed += 1
+        logger.warn(`  ${page.title} r${revision.revid} 渲染快照仍失败：${error.message}`)
+      }
+    }
+  }
+  logger.info(`  渲染快照：新获取 ${renderedCount}，缓存命中 ${cachedCount}，失败 ${remainingFailed} / 共 ${historyTasks.length}`)
   for (const page of pageEntries) {
     if (page.ns !== 0 || page.history.length < 2) continue
     const [newer, older] = page.history

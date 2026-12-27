@@ -205,7 +205,7 @@ export class WikiApi {
         disablelimitreport: '1',
         disabletoc: '1',
       },
-      { attempts: 2, timeout: 30_000 },
+      { attempts: 5, timeout: 30_000 },
     )
     return data.parse?.text ?? ''
   }
