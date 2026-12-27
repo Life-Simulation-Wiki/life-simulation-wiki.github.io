@@ -1602,6 +1602,7 @@ const scrollPositions = new Map()
 let spaNavigation = 0
 let spaAbortController = null
 let spaStarted = false
+let spaStatus = null
 
 const updateHeadFrom = (doc) => {
   document.title = doc.title
@@ -1639,12 +1640,38 @@ const scrollPageTo = (top) => {
   root.style.scrollBehavior = previous
 }
 
+const setSpaNavigating = (active) => {
+  const main = document.getElementById('main')
+  if (active) {
+    if (!spaStatus) {
+      spaStatus = document.createElement('div')
+      spaStatus.id = 'spa-progress'
+      spaStatus.className = 'spa-progress'
+      spaStatus.setAttribute('role', 'status')
+      spaStatus.setAttribute('aria-live', 'polite')
+      spaStatus.setAttribute('aria-atomic', 'true')
+      spaStatus.hidden = true
+      spaStatus.innerHTML =
+        '<span class="spa-progress__bar" aria-hidden="true"></span><span class="spa-progress__label">正在加载页面…</span>'
+      document.body.appendChild(spaStatus)
+    }
+    document.body.classList.add('is-spa-loading')
+    main?.setAttribute('aria-busy', 'true')
+    spaStatus.hidden = false
+    return
+  }
+  document.body.classList.remove('is-spa-loading')
+  main?.removeAttribute('aria-busy')
+  if (spaStatus) spaStatus.hidden = true
+}
+
 const navigateSPA = async (rawUrl, { push = true, restore = false } = {}) => {
   const target = new URL(rawUrl, window.location.href)
   if (target.origin !== window.location.origin) {
     window.location.href = target.href
     return
   }
+  setSpaNavigating(true)
   const token = ++spaNavigation
   spaAbortController?.abort()
   spaAbortController = new AbortController()
@@ -1707,6 +1734,7 @@ const navigateSPA = async (rawUrl, { push = true, restore = false } = {}) => {
     } else {
       scrollPageTo(restore ? scrollPositions.get(target.href) || 0 : 0)
     }
+    setSpaNavigating(false)
   }
 
   swap()
