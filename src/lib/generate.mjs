@@ -376,6 +376,9 @@ export async function generateSite({ config, data, buildStartedAt, logger = cons
     if (record.html) {
       for (const url of collectAssets(record.html)) assetSet.add(url)
     }
+    for (const revision of record.history ?? []) {
+      if (revision.renderedHtml) for (const url of collectAssets(revision.renderedHtml)) assetSet.add(url)
+    }
     for (const html of [record.historyVisual?.fromHtml, record.historyVisual?.toHtml]) {
       if (html) for (const url of collectAssets(html)) assetSet.add(url)
     }
@@ -772,6 +775,7 @@ export async function generateSite({ config, data, buildStartedAt, logger = cons
       size: revision.size,
       minor: revision.minor,
       content: revision.content ?? '',
+      html: revision.renderedHtml ? `${config.base}/data/history-html/${revision.revid}.html` : '',
     }))
     const rows = revisions
       .map((revision) => {
@@ -829,6 +833,14 @@ export async function generateSite({ config, data, buildStartedAt, logger = cons
   }
 
   async function writeHistoryPage(record) {
+    const historyHtmlDir = join(config.outDir, 'data', 'history-html')
+    await mkdir(historyHtmlDir, { recursive: true })
+    for (const revision of record.history ?? []) {
+      if (!revision.renderedHtml) continue
+      const rendered = rewriter.rewrite(revision.renderedHtml)
+      remoteMediaCount += rendered.remoteFallbacks
+      await writeFile(join(historyHtmlDir, `${revision.revid}.html`), rendered.html)
+    }
     const heading = `${record.title} · 历史版本`
     const html = renderDocument({
       config,

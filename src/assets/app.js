@@ -1256,7 +1256,8 @@ function setupHistory() {
     visualCache.set(`${String(payload.visual.fromrev)}-${String(payload.visual.torev)}`, {
       fromHtml: payload.visual.fromHtml,
       toHtml: payload.visual.toHtml,
-      baseRoot: payload.visual.base === 'mirror' ? mirrorRoot : sourceRoot,
+      fromBaseRoot: payload.visual.base === 'mirror' ? mirrorRoot : sourceRoot,
+      toBaseRoot: payload.visual.base === 'mirror' ? mirrorRoot : sourceRoot,
     })
   }
 
@@ -1404,18 +1405,30 @@ function setupHistory() {
     return side
   }
 
-  const displayVisualPair = (oldRevision, newRevision, htmlPair, baseRoot) => {
+  const displayVisualPair = (oldRevision, newRevision, htmlPair, fromBaseRoot, toBaseRoot = fromBaseRoot) => {
     if (!visualBody) return
     const compare = document.createElement('div')
     compare.className = 'history-visual-compare'
     compare.append(
-      visualFrame(oldRevision, htmlPair.fromHtml, '旧版本', baseRoot),
-      visualFrame(newRevision, htmlPair.toHtml, '新版本', baseRoot),
+      visualFrame(oldRevision, htmlPair.fromHtml, '旧版本', fromBaseRoot),
+      visualFrame(newRevision, htmlPair.toHtml, '新版本', toBaseRoot),
     )
     visualBody.replaceChildren(compare)
   }
 
-  const fetchRevisionHtml = async (revid) => {
+  const fetchRevisionHtml = async (revision) => {
+    if (revision.html) {
+      try {
+        const response = await fetch(revision.html, { credentials: 'same-origin' })
+        if (response.ok) {
+          const html = await response.text()
+          if (html) return { html, baseRoot: mirrorRoot }
+        }
+      } catch {
+        /* fall back to the source API */
+      }
+    }
+    const revid = revision.revid
     const url = new URL(apiUrl, window.location.href)
     url.searchParams.set('action', 'parse')
     url.searchParams.set('oldid', String(revid))
@@ -1431,7 +1444,7 @@ function setupHistory() {
     const data = await response.json()
     const html = data.parse?.text ?? ''
     if (!html) throw new Error('没有渲染内容')
-    return html
+    return { html, baseRoot: sourceRoot }
   }
 
   const renderVisualDiff = async (oldRevision, newRevision) => {
@@ -1443,18 +1456,23 @@ function setupHistory() {
     const key = visualKey(oldRevision, newRevision)
     const cached = visualCache.get(key)
     if (cached?.fromHtml && cached?.toHtml) {
-      displayVisualPair(oldRevision, newRevision, cached, cached.baseRoot || sourceRoot)
+      displayVisualPair(oldRevision, newRevision, cached, cached.fromBaseRoot || sourceRoot, cached.toBaseRoot || sourceRoot)
       return
     }
-    visualBody.innerHTML = '<p class="comments-empty">正在从源站加载两个历史版本的渲染内容…</p>'
+    visualBody.innerHTML = '<p class="comments-empty">正在加载两个历史版本的渲染内容…</p>'
     try {
-      const [fromHtml, toHtml] = await Promise.all([
-        fetchRevisionHtml(oldRevision.revid),
-        fetchRevisionHtml(newRevision.revid),
+      const [from, to] = await Promise.all([
+        fetchRevisionHtml(oldRevision),
+        fetchRevisionHtml(newRevision),
       ])
-      visualCache.set(key, { fromHtml, toHtml, baseRoot: sourceRoot })
+      visualCache.set(key, {
+        fromHtml: from.html,
+        toHtml: to.html,
+        fromBaseRoot: from.baseRoot,
+        toBaseRoot: to.baseRoot,
+      })
       if (token !== visualRequest) return
-      displayVisualPair(oldRevision, newRevision, { fromHtml, toHtml }, sourceRoot)
+      displayVisualPair(oldRevision, newRevision, { fromHtml: from.html, toHtml: to.html }, from.baseRoot, to.baseRoot)
     } catch {
       if (token !== visualRequest) return
       visualBody.innerHTML =

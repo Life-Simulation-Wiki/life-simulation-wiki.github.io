@@ -2,6 +2,8 @@ import { WikiApi } from './api.mjs'
 import { namespaceLabel } from './config.mjs'
 import { canonicalTitle, normalizeTitle, titleKey } from './paths.mjs'
 import { createLogger, formatDuration, mapConcurrent } from './util.mjs'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 
 const REDIRECT_RE =
   /^\s*#(?:redirect|重定向|重新導向)\s*:?\s*\[\[\s*([^\]|#]+?)\s*(?:#\s*([^\]|]+?))?\s*(?:\|[^\]]*)?\]\]/i
@@ -102,24 +104,61 @@ export async function collectWiki(config, { logger = createLogger('collect') } =
     for (const page of pageEntries) page.history = []
   }
 
-  logger.info('预渲染历史可视化差异…')
-  const visualTargets = pageEntries.filter((page) => page.ns === 0 && page.history.length >= 2)
-  let visualCount = 0
-  await mapConcurrent(visualTargets, 4, async (page) => {
-    const [newer, older] = page.history
+  logger.info('获取所有历史版本的渲染快照…')
+  const historyHtmlDir = join(config.cacheDir, 'history-html')
+  await mkdir(historyHtmlDir, { recursive: true })
+  const historyTasks = []
+  for (const page of pageEntries) {
+    for (const revision of page.history) historyTasks.push({ page, revision })
+  }
+  let renderedCount = 0
+  let cachedCount = 0
+  let renderedFailed = 0
+  await mapConcurrent(historyTasks, config.concurrency, async ({ page, revision }) => {
+    const cachePath = join(historyHtmlDir, `${revision.revid}.html`)
+    if (revision.revid === page.revid && page.html) {
+      revision.renderedHtml = page.html
+      await writeFile(cachePath, page.html)
+      renderedCount += 1
+      return
+    }
     try {
-      const fromHtml = await api.parseRevision(older.revid)
-      let toHtml = page.revid === newer.revid ? page.html : ''
-      if (!toHtml) toHtml = await api.parseRevision(newer.revid)
-      if (fromHtml && toHtml) {
-        page.historyVisual = { fromrev: older.revid, torev: newer.revid, fromHtml, toHtml }
-        visualCount += 1
+      const cached = await readFile(cachePath, 'utf8')
+      if (cached) {
+        revision.renderedHtml = cached
+        cachedCount += 1
+        return
+      }
+    } catch {
+      /* cache miss */
+    }
+    try {
+      const html = await api.parseRevision(revision.revid)
+      if (html) {
+        revision.renderedHtml = html
+        await writeFile(cachePath, html)
+        renderedCount += 1
+      } else {
+        renderedFailed += 1
       }
     } catch (error) {
-      logger.warn(`  ${page.title} 可视化差异生成失败：${error.message}`)
+      renderedFailed += 1
+      if (renderedFailed <= 5) logger.warn(`  ${page.title} r${revision.revid} 渲染快照失败：${error.message}`)
     }
   })
-  logger.info(`  已生成 ${visualCount}/${visualTargets.length} 个历史可视化差异`)
+  logger.info(`  渲染快照：新获取 ${renderedCount}，缓存命中 ${cachedCount}，失败 ${renderedFailed} / 共 ${historyTasks.length}`)
+  for (const page of pageEntries) {
+    if (page.ns !== 0 || page.history.length < 2) continue
+    const [newer, older] = page.history
+    if (newer.renderedHtml && older.renderedHtml) {
+      page.historyVisual = {
+        fromrev: older.revid,
+        torev: newer.revid,
+        fromHtml: older.renderedHtml,
+        toHtml: newer.renderedHtml,
+      }
+    }
+  }
 
   let redirectCount = 0
   for (const page of pageEntries) {
